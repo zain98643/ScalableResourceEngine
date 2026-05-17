@@ -1,0 +1,80 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: resource-postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  redis:
+    image: redis:latest
+    container_name: resource-redis
+    ports:
+      - "6379:6379"
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: resource-rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+
+  catalogservice:
+    build:
+      context: ./CatalogService
+    container_name: catalog-service
+    ports:
+      - "5001:8080"
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=catalogdb;Username=postgres;Password=postgres
+      Redis__ConnectionString: redis:6379
+      RabbitMQ__Host: rabbitmq
+    depends_on:
+      - postgres
+      - redis
+      - rabbitmq
+
+  orderingservice:
+    build:
+      context: ./OrderingService
+    container_name: ordering-service
+    ports:
+      - "5002:8080"
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=orderingdb;Username=postgres;Password=postgres
+      RabbitMQ__Host: rabbitmq
+    depends_on:
+      - postgres
+      - rabbitmq
+
+  identityservice:
+    build:
+      context: ./IdentityService
+    container_name: identity-service
+    ports:
+      - "5003:8080"
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+      Jwt__Secret: this-is-a-very-secure-secret-key-for-jwt-demo
+
+  apigateway:
+    build:
+      context: ./ApiGateway
+    container_name: api-gateway
+    ports:
+      - "5010:8080"
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+    depends_on:
+      - catalogservice
+      - orderingservice
+      - identityservice
+
+volumes:
+  postgres_data:
